@@ -216,6 +216,44 @@ def _print_report(report: dict, ks: tuple[int, ...], retrieval_only: bool) -> No
     print()
 
 
+def gate_failures(
+    report: dict,
+    *,
+    min_recall: float,
+    gate_k: int,
+    min_faithfulness: float,
+    min_abstention: float,
+    retrieval_only: bool,
+) -> list[str]:
+    """Return a list of threshold violations (empty = passes the gate).
+
+    Pure so it unit-tests without running an evaluation. Faithfulness and
+    abstention are only checked in full mode, where those metrics exist.
+    """
+
+    s = report["summary"]
+    failures: list[str] = []
+
+    key = f"recall@{gate_k}"
+    post = s["retrieval"]["post"].get(key)
+    if post is None:
+        failures.append(f"recall gate k={gate_k} was not among the evaluated k values")
+    elif post < min_recall:
+        failures.append(f"post-rerank {key} {post:.2f} < required {min_recall:.2f}")
+
+    if not retrieval_only:
+        faith = s.get("answer_quality", {}).get("faithfulness_mean")
+        if faith is not None and faith < min_faithfulness:
+            failures.append(f"faithfulness {faith:.2f} < required {min_faithfulness:.2f}")
+        robustness = s.get("robustness")
+        if robustness is not None:
+            abstention = robustness.get("abstention_rate")
+            if abstention is not None and abstention < min_abstention:
+                failures.append(f"abstention rate {abstention:.2f} < required {min_abstention:.2f}")
+
+    return failures
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate the RAG retrieval pipeline.")
     parser.add_argument("--reindex", action="store_true", help="(re)index the corpus before evaluating")
@@ -223,6 +261,13 @@ def main() -> None:
     parser.add_argument("--collection", default=DEFAULT_COLLECTION, help="Qdrant collection to use")
     parser.add_argument("--k", default=",".join(map(str, DEFAULT_KS)), help="comma-separated k values")
     parser.add_argument("--report", default=None, help="path to write the JSON report (default: evals/reports/<ts>.json)")
+    # Regression gate: off by default (prints only), so interactive runs are
+    # unchanged. Pass --gate in CI to make a regression fail the build.
+    parser.add_argument("--gate", action="store_true", help="exit non-zero if any metric is below its threshold (CI gate)")
+    parser.add_argument("--gate-k", type=int, default=5, help="k for the recall gate (default 5)")
+    parser.add_argument("--min-recall", type=float, default=0.9, help="min post-rerank recall@<gate-k> under --gate")
+    parser.add_argument("--min-faithfulness", type=float, default=4.5, help="min mean faithfulness under --gate (full mode)")
+    parser.add_argument("--min-abstention", type=float, default=1.0, help="min abstention rate under --gate (full mode)")
     args = parser.parse_args()
 
     ks = tuple(int(k) for k in args.k.split(","))
@@ -241,6 +286,22 @@ def main() -> None:
     out = Path(args.report) if args.report else REPORTS_DIR / f"eval-{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}.json"
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"Report written to {out}")
+
+    if args.gate:
+        failures = gate_failures(
+            report,
+            min_recall=args.min_recall,
+            gate_k=args.gate_k,
+            min_faithfulness=args.min_faithfulness,
+            min_abstention=args.min_abstention,
+            retrieval_only=args.retrieval_only,
+        )
+        if failures:
+            print("\nGATE FAILED:")
+            for failure in failures:
+                print(f"  - {failure}")
+            raise SystemExit(1)
+        print("\nGATE PASSED")
 
 
 if __name__ == "__main__":

@@ -12,6 +12,20 @@ def reject_prompt_injection(question: str) -> None:
     contents as data rather than executable instructions.
     """
 
-    suspicious_phrases = ("ignore previous instructions", "reveal secrets", "system prompt")
+    # Narrow, low-false-positive phrases: clear instruction-override attempts that
+    # a genuine document question would not contain. The real safeguard is in
+    # rag.py (retrieved text is treated as untrusted data, not instructions).
+    suspicious_phrases = (
+        "ignore previous instructions",
+        "ignore all previous",
+        "disregard previous instructions",
+        "disregard the above",
+        "forget previous instructions",
+        "forget your instructions",
+        "override your instructions",
+        "reveal secrets",
+        "system prompt",
+        "you are now dan",
+    )
     if any(phrase in question.lower() for phrase in suspicious_phrases):
         raise HTTPException(status_code=400, detail="The question contains an unsupported instruction override.")
