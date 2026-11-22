@@ -1,0 +1,60 @@
+name: CI
+
+# Fast, free, secret-free checks on every push/PR to the default branch.
+# The whole Python suite is offline by design (no OpenAI/Qdrant/Cohere calls),
+# so it needs no credentials. The money-spending eval gate lives in a separate
+# manual workflow (eval-gate.yml).
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+    branches: [develop]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Lint & test (Python)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"   # matches the API Dockerfile (python:3.12-slim)
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install (package + dev extras)
+        run: pip install -e ".[dev]"
+      - name: Lint (ruff)
+        run: ruff check src tests
+      - name: Test (pytest)
+        run: pytest -q
+
+  docker:
+    name: Build API image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API Dockerfile
+        run: docker build -t enterprise-rag-api .
+
+  frontend:
+    name: Build frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.node-version
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm ci
+      - name: Build (production config)
+        run: npm run build -- --configuration production

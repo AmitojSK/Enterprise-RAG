@@ -2,10 +2,11 @@
 
 import base64
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID
 
 from celery import Celery
+
 from enterprise_rag.config import get_settings
 from enterprise_rag.database import SessionLocal, engine
 from enterprise_rag.models import DocumentRecord
@@ -28,7 +29,8 @@ celery_app = Celery("enterprise_rag", broker=settings.redis_url, backend=setting
 celery_app.conf.task_track_started = True
 
 # The worker process must create the schema that the API also uses.
-from enterprise_rag.database import initialize_database  # noqa: E402
+from enterprise_rag.database import initialize_database
+
 initialize_database()
 
 
@@ -76,7 +78,7 @@ def ingest_document_task(self, document_id: str, filename: str, content_b64: str
 
         record.status = "indexed"
         record.chunk_count = len(chunks)
-        record.indexed_at = datetime.now(timezone.utc)
+        record.indexed_at = datetime.now(UTC)
         db.commit()
         log_ingestion(UUID(document_id), filename, len(chunks))
         return {"status": "indexed", "chunks": len(chunks)}

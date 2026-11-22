@@ -1,8 +1,10 @@
 """Relational records that make document ingestion observable and idempotent."""
 
 from datetime import datetime
+
 from sqlalchemy import DateTime, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
+
 from enterprise_rag.database import Base
 
 

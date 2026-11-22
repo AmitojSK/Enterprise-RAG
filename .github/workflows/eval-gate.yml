@@ -1,0 +1,44 @@
+name: Eval regression gate
+
+# Runs the golden-set evaluation as a PASS/FAIL gate (recall@k, faithfulness,
+# abstention thresholds). Unlike ci.yml this COSTS MONEY and needs credentials,
+# so it is manual-only by default -- trigger it from the Actions tab, or
+# uncomment the schedule once the secrets below are configured.
+#
+# Required repo secrets (Settings -> Secrets and variables -> Actions):
+#   OPENAI_API_KEY   - embeddings, the answer model, and the LLM judge
+#   QDRANT_URL       - the Qdrant Cloud endpoint (an isolated CI collection is used)
+#   QDRANT_API_KEY   - Qdrant Cloud key
+# Optional (to gate the Cohere cross-encoder path instead of the LLM judge):
+#   COHERE_API_KEY   - then also set RERANKER: cohere in the env block below
+
+on:
+  workflow_dispatch: {}
+  # schedule:
+  #   - cron: "0 3 * * 1"   # 03:00 UTC every Monday
+
+jobs:
+  eval:
+    name: Golden-set eval gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install (package + dev extras)
+        run: pip install -e ".[dev]"
+      - name: Run the eval regression gate
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          QDRANT_URL: ${{ secrets.QDRANT_URL }}
+          QDRANT_API_KEY: ${{ secrets.QDRANT_API_KEY }}
+          # Dedicated CI collection, kept apart from local/prod/manual-eval data.
+          QDRANT_COLLECTION: enterprise_documents_eval_ci
+          # RERANKER: cohere
+          # COHERE_API_KEY: ${{ secrets.COHERE_API_KEY }}
+        # Thresholds default to recall@5 >= 0.9, faithfulness >= 4.5, abstention = 1.0;
+        # override with --min-recall / --min-faithfulness / --min-abstention.
+        run: python -m evals.run_eval --reindex --gate

@@ -1,7 +1,9 @@
 """Adapter for an embedding provider, isolated so it is easy to replace later."""
 
 from functools import lru_cache
+
 from openai import OpenAI
+
 from enterprise_rag.config import Settings
 from enterprise_rag.observability import record_token_usage
 

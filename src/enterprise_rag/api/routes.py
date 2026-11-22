@@ -4,15 +4,17 @@ import base64
 import hashlib
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
+
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
+from enterprise_rag import metrics
 from enterprise_rag.config import Settings, get_settings
 from enterprise_rag.database import get_db
-from enterprise_rag import metrics
 from enterprise_rag.models import DocumentRecord
 from enterprise_rag.observability import get_token_usage, request_id_var
 from enterprise_rag.schemas import (
@@ -56,7 +58,7 @@ def _celery_available(settings: Settings) -> bool:
         conn.connect()
         conn.close()
         return True
-    except Exception:
+    except Exception:  # noqa: BLE001 - any broker/connection failure means "no worker"
         return False
 
 
@@ -145,7 +147,7 @@ def ingest_document(
         raise HTTPException(status_code=503, detail=str(error)) from error
     record.status = "indexed"
     record.chunk_count = len(chunks)
-    record.indexed_at = datetime.now(timezone.utc)
+    record.indexed_at = datetime.now(UTC)
     db.commit()
     # Keep the original bytes so the frontend can render the source document.
     # A storage failure must not fail an otherwise successful ingestion: the

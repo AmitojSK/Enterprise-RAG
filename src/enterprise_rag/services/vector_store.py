@@ -1,12 +1,14 @@
 """Qdrant repository for the shared public document library."""
 
 import logging
+import time
 from dataclasses import dataclass
 from functools import lru_cache
-import time
 from uuid import UUID, uuid5
+
 from qdrant_client import QdrantClient, models
 from qdrant_client.http.exceptions import ResponseHandlingException
+
 from enterprise_rag.config import Settings
 from enterprise_rag.services.chunking import TextChunk
 

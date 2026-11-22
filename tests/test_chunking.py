@@ -1,6 +1,7 @@
 """Unit tests for chunking, which has no network or database dependency."""
 
 import pytest
+
 from enterprise_rag.services.chunking import chunk_pages, chunk_text
 from enterprise_rag.services.document_loader import SourcePage
 

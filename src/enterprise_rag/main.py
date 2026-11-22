@@ -2,10 +2,12 @@
 
 import logging
 import time
+
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
 from enterprise_rag import metrics
 from enterprise_rag.api.routes import router
 from enterprise_rag.config import get_settings

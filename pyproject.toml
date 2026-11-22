@@ -35,3 +35,11 @@ testpaths = ["tests"]
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI dependency markers in argument defaults (Depends/File/Query/...) are the
+# idiomatic pattern, not the mutable-default bug that B008 warns about.
+extend-immutable-calls = [
+  "fastapi.Depends", "fastapi.File", "fastapi.Query",
+  "fastapi.Form", "fastapi.Header", "fastapi.Path", "fastapi.Cookie",
+]

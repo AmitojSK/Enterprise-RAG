@@ -1,6 +1,7 @@
 """Shared test setup."""
 
 import pytest
+
 from enterprise_rag.database import initialize_database
 
 

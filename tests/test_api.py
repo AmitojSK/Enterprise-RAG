@@ -5,6 +5,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+
 from enterprise_rag.main import app
 
 client = TestClient(app)

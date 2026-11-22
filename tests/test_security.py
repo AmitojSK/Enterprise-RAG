@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi import HTTPException
+
 from enterprise_rag.security import reject_prompt_injection
 
 

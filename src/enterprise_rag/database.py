@@ -2,8 +2,10 @@
 
 from collections.abc import Generator
 from pathlib import Path
+
 from sqlalchemy import create_engine, make_url
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+
 from enterprise_rag.config import get_settings
 
 settings = get_settings()

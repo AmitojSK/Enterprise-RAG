@@ -42,6 +42,14 @@ For a higher-quality non-reasoning answer model, test `CHAT_MODEL=gpt-4.1` again
 - Put ingestion on a durable queue and add document versioning/deletion.
 - Add malware scanning and content-type verification before parsing.
 - Operate monitoring, backups, and retention.
+- **CI/CD exists** (`.github/workflows/`): `ci.yml` runs `ruff` + `pytest` + Docker
+  and frontend builds on every push/PR (offline, no secrets); `eval-gate.yml` runs
+  the eval `--gate` manually (needs API keys + Qdrant secrets — costs money, not a
+  per-commit job); `deploy.yml` is **green-gated CD** — it triggers Render deploy
+  hooks only after CI succeeds on a push to `develop`, so a red build never ships.
+  **To activate:** set `RENDER_DEPLOY_HOOK_API` (optionally `..._WEB`) as repo
+  secrets, turn **off** Render's native Auto-Deploy for those services, and set the
+  eval-gate secrets if you want the scheduled quality gate.
 
 Reranking is implemented (LLM-as-judge by default, swappable to a Cohere
 cross-encoder via `RERANKER`), and a versioned golden set (`evals/golden_set.jsonl`)
