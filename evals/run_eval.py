@@ -42,7 +42,29 @@ GOLDEN_PATH = EVAL_DIR / "golden_set.jsonl"
 REPORTS_DIR = EVAL_DIR / "reports"
 DEFAULT_COLLECTION = "enterprise_documents_eval"
 DEFAULT_KS = (1, 3, 5, 8, 10)
-ABSTENTION_MARKER = "could not find"
+# A correct refusal is any answer that declines to answer from the evidence --
+# both the hard abstention message (when retrieval returns nothing) and a soft
+# refusal (when a weak chunk squeaks past the score threshold but the model
+# correctly says the excerpts don't cover the question). Counting only the hard
+# marker under-reports true refusal behaviour, which is what we actually care
+# about: did the system avoid fabricating an answer to an out-of-corpus question?
+REFUSAL_MARKERS = (
+    "could not find",
+    "do not contain",
+    "does not contain",
+    "not contain any information",
+    "no information",
+    "no relevant information",
+    "cannot provide",
+    "unable to",
+    "not covered",
+    "not available in the",
+)
+
+
+def _is_refusal(answer: str) -> bool:
+    low = answer.lower()
+    return any(marker in low for marker in REFUSAL_MARKERS)
 
 _JUDGE_SYSTEM = """You are a strict evaluator of a retrieval-augmented answer.
 Given a QUESTION, the ANSWER, and the CONTEXT excerpts the answer was meant to use, score:
@@ -156,7 +178,7 @@ def evaluate(settings: Settings, ks: tuple[int, ...], retrieval_only: bool) -> d
                 context = ""
                 answer = "I could not find supporting information in the indexed documents."
 
-            row["abstained"] = ABSTENTION_MARKER in answer.lower()
+            row["abstained"] = _is_refusal(answer)
             if answerable:
                 fact = next((f for f in item.get("must_include", [])), None)
                 row["fact_present"] = bool(fact) and fact.lower() in answer.lower()

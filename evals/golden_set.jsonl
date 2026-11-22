@@ -6,15 +6,25 @@
 #   must_include- key facts a faithful answer should mention (lexical sanity check)
 #   answerable  - false => out of corpus; the system should abstain, not answer
 # Lines beginning with # are ignored.
-{"id": "q01", "question": "What is rightsizing and how does it save money?", "doc": "cloud-cost-guide.pdf", "pages": [1], "must_include": ["over-provisioning"], "answerable": true}
-{"id": "q02", "question": "Which option needs a one or three year commitment for a discount on steady workloads?", "doc": "cloud-cost-guide.pdf", "pages": [2], "must_include": ["discount"], "answerable": true}
-{"id": "q03", "question": "What are spot instances and when should I use them?", "doc": "cloud-cost-guide.pdf", "pages": [3], "must_include": ["fault-tolerant"], "answerable": true}
-{"id": "q04", "question": "How can I cut cloud costs for interruptible batch jobs?", "doc": "cloud-cost-guide.pdf", "pages": [3], "must_include": ["spot"], "answerable": true}
-{"id": "q05", "question": "How does storage tiering reduce cost?", "doc": "cloud-cost-guide.pdf", "pages": [4], "must_include": ["cold"], "answerable": true}
-{"id": "q06", "question": "Why is a resource tagging policy important for cost?", "doc": "cloud-cost-guide.pdf", "pages": [5], "must_include": ["accountability"], "answerable": true}
-{"id": "q07", "question": "How does autoscaling help control spend?", "doc": "cloud-cost-guide.pdf", "pages": [6], "must_include": ["demand"], "answerable": true}
-{"id": "q08", "question": "What are savings plans?", "doc": "cloud-cost-guide.pdf", "pages": [7], "must_include": ["commitment"], "answerable": true}
-{"id": "q09", "question": "How do budgets and alerts help catch runaway spend early?", "doc": "cloud-cost-guide.pdf", "pages": [8], "must_include": ["threshold"], "answerable": true}
-{"id": "q10", "question": "What discount can spot instances offer and what is the risk?", "doc": "cloud-cost-guide.pdf", "pages": [3], "must_include": ["ninety percent"], "answerable": true}
+#
+# Several questions deliberately require discriminating between near-duplicate
+# cluster topics (Reserved vs Savings vs Committed-use; Tiering vs Lifecycle;
+# Budgets vs Anomaly detection), so retrieval and reranking are actually tested.
+{"id": "q01", "question": "What is rightsizing and how does it save money?", "doc": "cloud-cost-guide.pdf", "pages": [6], "must_include": ["idle"], "answerable": true}
+{"id": "q02", "question": "Which discount applies automatically across instance families, sizes, and regions?", "doc": "cloud-cost-guide.pdf", "pages": [3], "must_include": ["regions"], "answerable": true}
+{"id": "q03", "question": "Which commitment locks you to a specific instance family in a single region?", "doc": "cloud-cost-guide.pdf", "pages": [2], "must_include": ["year"], "answerable": true}
+{"id": "q04", "question": "What discount can spot instances offer and what is the catch?", "doc": "cloud-cost-guide.pdf", "pages": [4], "must_include": ["reclaim"], "answerable": true}
+{"id": "q05", "question": "Which discount is measured in vCPU and memory rather than in named instances?", "doc": "cloud-cost-guide.pdf", "pages": [5], "must_include": ["memory"], "answerable": true}
+{"id": "q06", "question": "How do I scale capacity down overnight and on weekends on a fixed calendar?", "doc": "cloud-cost-guide.pdf", "pages": [8], "must_include": ["schedul"], "answerable": true}
+{"id": "q07", "question": "How does autoscaling control spend as demand changes?", "doc": "cloud-cost-guide.pdf", "pages": [7], "must_include": ["demand"], "answerable": true}
+{"id": "q08", "question": "How can I automatically move old data to cheaper storage but keep it retrievable?", "doc": "cloud-cost-guide.pdf", "pages": [9], "must_include": ["cold"], "answerable": true}
+{"id": "q09", "question": "How do I permanently delete data I no longer need so I stop paying for it?", "doc": "cloud-cost-guide.pdf", "pages": [10], "must_include": ["delete"], "answerable": true}
+{"id": "q10", "question": "What is a common source of silent storage spend from unused disks?", "doc": "cloud-cost-guide.pdf", "pages": [11], "must_include": ["snapshot"], "answerable": true}
+{"id": "q11", "question": "Which tool uses machine learning to flag unusual spend spikes automatically?", "doc": "cloud-cost-guide.pdf", "pages": [14], "must_include": ["spike"], "answerable": true}
+{"id": "q12", "question": "How do threshold alerts catch runaway spend early?", "doc": "cloud-cost-guide.pdf", "pages": [13], "must_include": ["threshold"], "answerable": true}
+{"id": "q13", "question": "What is the difference between showback and chargeback?", "doc": "cloud-cost-guide.pdf", "pages": [15], "must_include": ["bill"], "answerable": true}
+{"id": "q14", "question": "Why is a resource tagging policy the foundation of cost accountability?", "doc": "cloud-cost-guide.pdf", "pages": [12], "must_include": ["account"], "answerable": true}
+{"id": "q15", "question": "Why does moving data out of a region cost money?", "doc": "cloud-cost-guide.pdf", "pages": [16], "must_include": ["transfer"], "answerable": true}
 {"id": "n01", "question": "What is the company's parental leave policy?", "answerable": false}
 {"id": "n02", "question": "What were the third quarter sales figures for the sales team?", "answerable": false}
+{"id": "n03", "question": "How do I configure Kubernetes network policies for pod isolation?", "answerable": false}
