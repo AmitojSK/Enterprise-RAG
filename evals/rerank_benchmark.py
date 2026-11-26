@@ -120,18 +120,24 @@ def _pages(chunks: list[RetrievedChunk]) -> list[tuple[str, int]]:
     return [(c.filename, c.page_number or 0) for c in chunks]
 
 
+# Delay before each Cohere call to respect trial-key rate limits (set from --cohere-delay).
+_COHERE_DELAY = 0.0
+
+
 def _timed_retry(fn, retries: int):
     """Run ``fn`` with retries; return (result, success_ms). Times only the
-    successful attempt, so retry backoff never inflates the latency figure."""
+    successful attempt, so retry backoff never inflates the latency figure. A 429
+    (rate limit) backs off far longer than a transient network blip."""
     last: Exception | None = None
     for attempt in range(retries):
         try:
             start = time.perf_counter()
             result = fn()
             return result, (time.perf_counter() - start) * 1000
-        except Exception as exc:  # noqa: BLE001 - generic retry: any transient network/TLS blip
+        except Exception as exc:  # noqa: BLE001 - generic retry: transient blip or rate limit
             last = exc
-            time.sleep(1.5 * (attempt + 1))
+            wait = 30.0 * (attempt + 1) if "429" in str(exc) else 1.5 * (attempt + 1)
+            time.sleep(wait)
     raise RuntimeError(f"failed after {retries} tries: {last}")
 
 
@@ -143,6 +149,8 @@ def _llm_ranked(svc: RAGService, question: str, chunks: list[RetrievedChunk], re
 def _cohere_ranked(svc: RAGService, question: str, chunks: list[RetrievedChunk], retries: int):
     documents = [c.text[:4000] for c in chunks]
     k = svc.settings.rerank_k
+    if _COHERE_DELAY:
+        time.sleep(_COHERE_DELAY)   # pace under the trial rate limit, OUTSIDE the timed call
 
     def call():
         results = svc._cohere_rerank(question, documents)
@@ -153,9 +161,15 @@ def _cohere_ranked(svc: RAGService, question: str, chunks: list[RetrievedChunk],
     return _pages(out), ms
 
 
-def evaluate(label: str, ranker, k: int) -> dict:
+def load_cases(path: str) -> list[tuple[str, list[str], int]]:
+    """Load generated rerank cases ({query, passages, relevant}) from a JSON file."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return [(c["query"], c["passages"], c["relevant"]) for c in data]
+
+
+def evaluate(label: str, ranker, k: int, cases) -> dict:
     hits, rrs, recalls, lat = [], [], [], []
-    for question, passages, rel in CASES:
+    for question, passages, rel in cases:
         relevant = {(str(rel), 0)}
         ranked, ms = ranker(question, _chunks(passages))
         hits.append(hit_at_k(ranked, relevant, 1))
@@ -174,27 +188,36 @@ def evaluate(label: str, ranker, k: int) -> dict:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark LLM vs Cohere reranking.")
-    parser.add_argument("--rerank-k", type=int, default=3, help="candidates to keep (must be < 6)")
-    parser.add_argument("--retries", type=int, default=4, help="retries per call for flaky networks")
+    parser.add_argument("--rerank-k", type=int, default=3, help="candidates to keep")
+    parser.add_argument("--retries", type=int, default=5, help="retries per call for flaky networks / rate limits")
+    parser.add_argument("--cases", type=str, default=None, help="JSON file of generated cases (else the built-in 8)")
+    parser.add_argument("--limit", type=int, default=None, help="use only the first N cases (subsample)")
+    parser.add_argument("--cohere-delay", type=float, default=0.0, help="seconds to pace before each Cohere call (trial rate limits)")
     parser.add_argument("--report", type=str, default=None, help="path to write a JSON report")
     args = parser.parse_args()
 
+    global _COHERE_DELAY
+    _COHERE_DELAY = args.cohere_delay
+    cases = load_cases(args.cases) if args.cases else CASES
+    if args.limit:
+        cases = cases[: args.limit]
     settings = get_settings().model_copy(update={"rerank_k": args.rerank_k})
     svc = RAGService.__new__(RAGService)  # bypass __init__: only .settings/.llm are needed
     svc.settings = settings
     svc.llm = get_openai_client(settings.openai_api_key)
     begin_token_accounting()
 
-    print(f"cases={len(CASES)}  candidates/case=6  rerank_k={settings.rerank_k}")
+    cand_counts = {len(c[1]) for c in cases}
+    print(f"cases={len(cases)}  candidates/case={min(cand_counts)}-{max(cand_counts)}  rerank_k={settings.rerank_k}")
     print(f"llm={settings.chat_model}  cohere={settings.rerank_model}\n")
 
     # Warm up connection pools; excluded from timing.
-    _llm_ranked(svc, CASES[0][0], _chunks(CASES[0][1]), args.retries)
-    _cohere_ranked(svc, CASES[0][0], _chunks(CASES[0][1]), args.retries)
+    _llm_ranked(svc, cases[0][0], _chunks(cases[0][1]), args.retries)
+    _cohere_ranked(svc, cases[0][0], _chunks(cases[0][1]), args.retries)
 
     rows = [
-        evaluate("LLM judge", lambda q, c: _llm_ranked(svc, q, c, args.retries), settings.rerank_k),
-        evaluate("Cohere cross-encoder", lambda q, c: _cohere_ranked(svc, q, c, args.retries), settings.rerank_k),
+        evaluate("LLM judge", lambda q, c: _llm_ranked(svc, q, c, args.retries), settings.rerank_k, cases),
+        evaluate("Cohere cross-encoder", lambda q, c: _cohere_ranked(svc, q, c, args.retries), settings.rerank_k, cases),
     ]
     for row in rows:
         print(f"{row['label']:22} " + "  ".join(f"{key}={value}" for key, value in row.items() if key != "label"))
@@ -207,7 +230,7 @@ def main() -> None:
             "rerank_k": settings.rerank_k,
             "llm_model": settings.chat_model,
             "cohere_model": settings.rerank_model,
-            "cases": len(CASES),
+            "cases": len(cases),
             "results": rows,
         }, indent=2))
         print(f"\nReport written to {path}")

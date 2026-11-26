@@ -73,11 +73,11 @@ Given a QUESTION, the ANSWER, and the CONTEXT excerpts the answer was meant to u
 Return ONLY JSON: {"faithfulness": <1-5>, "answer_relevance": <1-5>, "reasoning": "<one short sentence>"}."""
 
 
-def load_golden() -> list[dict]:
+def load_golden(path: Path = GOLDEN_PATH) -> list[dict]:
     """Read the golden set, skipping blank and ``#`` comment lines."""
 
     items: list[dict] = []
-    for line in GOLDEN_PATH.read_text(encoding="utf-8").splitlines():
+    for line in path.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if stripped and not stripped.startswith("#"):
             items.append(json.loads(stripped))
@@ -129,13 +129,14 @@ def judge(rag: RAGService, question: str, answer: str, context: str) -> tuple[fl
         return None, None, "judge parse error"
 
 
-def evaluate(settings: Settings, ks: tuple[int, ...], retrieval_only: bool) -> dict:
+def evaluate(settings: Settings, ks: tuple[int, ...], retrieval_only: bool,
+             golden_path: Path = GOLDEN_PATH) -> dict:
     """Run the golden set and return an aggregate report dict."""
 
     embeddings = OpenAIEmbeddingService(settings)
     store = QdrantStore(settings)
     rag = RAGService(settings)
-    golden = load_golden()
+    golden = load_golden(golden_path)
 
     rows: list[dict] = []
     for item in golden:
@@ -282,6 +283,7 @@ def main() -> None:
     parser.add_argument("--retrieval-only", action="store_true", help="skip generation and the LLM judge")
     parser.add_argument("--collection", default=DEFAULT_COLLECTION, help="Qdrant collection to use")
     parser.add_argument("--k", default=",".join(map(str, DEFAULT_KS)), help="comma-separated k values")
+    parser.add_argument("--golden", default=str(GOLDEN_PATH), help="path to the golden-set .jsonl")
     parser.add_argument("--report", default=None, help="path to write the JSON report (default: evals/reports/<ts>.json)")
     # Regression gate: off by default (prints only), so interactive runs are
     # unchanged. Pass --gate in CI to make a regression fail the build.
@@ -297,11 +299,15 @@ def main() -> None:
     settings = get_settings().model_copy(update={"qdrant_collection": args.collection})
 
     if args.reindex:
+        if "prod" in args.collection:
+            raise SystemExit(f"Refusing to --reindex '{args.collection}': looks like production. "
+                             "Reindex writes the fixture and would overwrite real data.")
         print(f"Reindexing corpus into '{args.collection}'...")
         reindex(settings)
 
-    print(f"Evaluating {'(retrieval only)' if args.retrieval_only else '(full)'} against '{args.collection}'...")
-    report = evaluate(settings, ks, args.retrieval_only)
+    print(f"Evaluating {'(retrieval only)' if args.retrieval_only else '(full)'} against "
+          f"'{args.collection}' with golden set '{Path(args.golden).name}'...")
+    report = evaluate(settings, ks, args.retrieval_only, golden_path=Path(args.golden))
     _print_report(report, ks, args.retrieval_only)
 
     REPORTS_DIR.mkdir(exist_ok=True)
