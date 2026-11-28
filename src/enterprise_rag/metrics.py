@@ -50,6 +50,16 @@ rerank_calls_total = Counter(
     "Rerank calls by backend and outcome.",
     ["backend", "outcome"],  # backend: llm | cohere ; outcome: ok | fallback
 )
+# Query-rewrite (multi-query expansion) attempts. outcome="ok" means the model
+# returned usable rewrites that were fused into retrieval; outcome="fallback"
+# means the rewrite call failed or returned nothing and retrieval used the raw
+# single query. Like the LLM reranker, each "ok" also spends chat tokens (counted
+# in rag_tokens_total), so watch this alongside token spend when it is enabled.
+query_rewrites_total = Counter(
+    "query_rewrites_total",
+    "Query-rewrite (multi-query) attempts by outcome.",
+    ["outcome"],  # ok | fallback
+)
 
 
 def observe_http(method: str, path: str, status: int, duration_seconds: float) -> None:
@@ -75,6 +85,17 @@ def observe_rerank(backend: str, outcome: str) -> None:
     """
 
     rerank_calls_total.labels(backend, outcome).inc()
+
+
+def observe_query_rewrite(outcome: str) -> None:
+    """Record one query-rewrite attempt.
+
+    ``outcome`` is ``ok`` when the model returned usable rewrites that were fused
+    into retrieval, or ``fallback`` when the rewrite call failed / returned nothing
+    and retrieval used the raw single query.
+    """
+
+    query_rewrites_total.labels(outcome).inc()
 
 
 def render() -> tuple[bytes, str]:

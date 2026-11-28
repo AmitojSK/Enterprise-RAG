@@ -42,6 +42,18 @@ class Settings(BaseSettings):
     cohere_api_key: str = ""
     rerank_model: str = "rerank-v3.5"
     rerank_timeout_seconds: int = 15
+    # Query rewriting (multi-query expansion). "off" (default) embeds and searches
+    # the raw question exactly as before. "multi" asks the chat model to rephrase
+    # the question into several diverse search queries, searches each, and fuses
+    # the result lists with Reciprocal Rank Fusion before reranking -- trading one
+    # extra LLM call and N vector searches for better recall on queries whose
+    # wording differs from the source text. Any value other than "multi" means
+    # "off". If the rewrite call fails or returns nothing usable, retrieval falls
+    # back to the single raw query, so a rewrite outage degrades to baseline.
+    query_rewrite: str = "off"
+    # How many alternative queries to request. The raw question is always searched
+    # in addition to these, so the fused pool draws on query_rewrite_n + 1 queries.
+    query_rewrite_n: int = 3
     # SQLite keeps the project runnable locally. Render will provide a
     # postgresql+psycopg:// URL through its secret environment variables.
     database_url: str = "sqlite:///./data/enterprise_rag.db"

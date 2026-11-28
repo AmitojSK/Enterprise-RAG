@@ -22,6 +22,13 @@ logger = logging.getLogger(__name__)
 _COHERE_RERANK_URL = "https://api.cohere.com/v2/rerank"
 _COHERE_DOC_CHARS = 4000
 
+# Reciprocal Rank Fusion constant. A chunk at 0-based rank ``r`` in one query's
+# result list contributes ``1 / (_RRF_K + r)`` to its fused score; the constant
+# dampens the gap between the very top ranks so a chunk that appears across
+# several queries outweighs one that is rank 1 for a single query. 60 is the
+# value from the original RRF paper and the de facto default.
+_RRF_K = 60
+
 
 class RAGService:
     """Retrieve public-library evidence, then answer only from that evidence."""
@@ -140,15 +147,115 @@ Write a concise answer first. Use short paragraphs or bullets only when they mak
         response.raise_for_status()
         return response.json().get("results", [])
 
-    def _retrieve(self, question: str, document_ids: list[str] | None) -> list[RetrievedChunk]:
-        """Embed the question, search the vector store, and rerank the candidates."""
+    def _rewrite_queries(self, question: str) -> list[str]:
+        """Ask the chat model for alternative phrasings of the question.
 
-        query_vector = self.embeddings.embed([question])[0]
-        logger.info("Embedded question into %d-dim vector", len(query_vector))
-        chunks = self.store.search(query_vector, self.settings.top_k, document_ids, self.settings.score_threshold)
-        logger.info("Search returned %d chunks", len(chunks))
+        Returns a list of distinct rewrites (never including the original), capped
+        at ``query_rewrite_n``. Returns ``[]`` on any failure or unusable response,
+        which the caller treats as "fall back to the raw query". Only used when
+        ``query_rewrite == "multi"``.
+        """
+
+        response = self.llm.chat.completions.create(
+            model=self.settings.chat_model,
+            # A little warmth so the rewrites diverge in wording rather than
+            # echoing the question back; retrieval benefits from varied surface
+            # forms over the same intent.
+            temperature=0.3,
+            messages=[
+                {"role": "system", "content": "You rewrite a user's question into alternative search queries for a document-retrieval system. Produce diverse rephrasings that use synonyms, expand abbreviations, and vary the phrasing while preserving the original meaning. Do not answer the question. Return ONLY a JSON array of query strings, nothing else."},
+                {"role": "user", "content": f"Rewrite this question into {self.settings.query_rewrite_n} alternative search queries:\n{question}"},
+            ],
+        )
+        record_token_usage(response.usage)
+        try:
+            data = json.loads(response.choices[0].message.content or "[]")
+        except json.JSONDecodeError:
+            return []
+        # Accept either a bare array or an object wrapping one (some models wrap
+        # the list under a key despite the instruction); ignore anything else.
+        if isinstance(data, dict):
+            data = next((v for v in data.values() if isinstance(v, list)), [])
+        if not isinstance(data, list):
+            return []
+        rewrites: list[str] = []
+        seen = {question.strip().lower()}  # drop any rewrite that echoes the original
+        for item in data:
+            if isinstance(item, str) and item.strip() and item.strip().lower() not in seen:
+                rewrites.append(item.strip())
+                seen.add(item.strip().lower())
+        return rewrites[: self.settings.query_rewrite_n]
+
+    def _expand_queries(self, question: str) -> list[str]:
+        """Return the queries to search: just the question, or it plus its rewrites.
+
+        When query rewriting is off (or the rewrite call yields nothing), this is
+        ``[question]`` and retrieval behaves exactly as the single-query path did.
+        The original question always stays first so it contributes to fusion even
+        when the rewrites drift.
+        """
+
+        if self.settings.query_rewrite != "multi":
+            return [question]
+        rewrites = self._rewrite_queries(question)
+        if not rewrites:
+            metrics.observe_query_rewrite("fallback")
+            return [question]
+        metrics.observe_query_rewrite("ok")
+        logger.info("Expanded query into %d rewrites via multi-query", len(rewrites))
+        return [question, *rewrites]
+
+    def _fuse(self, result_lists: list[list[RetrievedChunk]]) -> list[RetrievedChunk]:
+        """Combine several per-query result lists into one ranking via RRF.
+
+        A single list is returned unchanged (identical to the old single-query
+        behaviour). With several lists, each chunk's fused score is the sum over
+        the lists of ``1 / (_RRF_K + rank)``, so chunks retrieved by more than one
+        rewrite rise to the top. The pool is capped at ``top_k`` so the downstream
+        reranker sees the same bounded candidate count as the single-query path.
+        """
+
+        if len(result_lists) == 1:
+            return result_lists[0]
+        scores: dict[tuple[str, int | None, str], float] = {}
+        first_seen: dict[tuple[str, int | None, str], RetrievedChunk] = {}
+        for results in result_lists:
+            for rank, chunk in enumerate(results):
+                key = (chunk.document_id, chunk.page_number, chunk.text)
+                scores[key] = scores.get(key, 0.0) + 1.0 / (_RRF_K + rank)
+                first_seen.setdefault(key, chunk)
+        fused = sorted(
+            first_seen.values(),
+            key=lambda c: scores[(c.document_id, c.page_number, c.text)],
+            reverse=True,
+        )
+        return fused[: self.settings.top_k]
+
+    def _candidate_pool(self, question: str, document_ids: list[str] | None) -> list[RetrievedChunk]:
+        """Expand the query, embed every variant in one batch, search, and fuse.
+
+        This is the pre-rerank retrieval pool. Split out from ``_retrieve`` so the
+        evaluation harness can measure the fused ranking before reranking.
+        """
+
+        queries = self._expand_queries(question)
+        # One batched embedding call covers the question and every rewrite.
+        vectors = self.embeddings.embed(queries)
+        logger.info("Embedded %d quer%s into %d-dim vectors", len(queries), "y" if len(queries) == 1 else "ies", len(vectors[0]))
+        result_lists = [
+            self.store.search(vector, self.settings.top_k, document_ids, self.settings.score_threshold)
+            for vector in vectors
+        ]
+        chunks = self._fuse(result_lists)
+        logger.info("Candidate pool: %d chunks from %d quer%s", len(chunks), len(queries), "y" if len(queries) == 1 else "ies")
         if chunks:
             logger.info("Top chunk score=%.4f, file=%s", chunks[0].score, chunks[0].filename)
+        return chunks
+
+    def _retrieve(self, question: str, document_ids: list[str] | None) -> list[RetrievedChunk]:
+        """Build the candidate pool (with optional query rewriting) and rerank it."""
+
+        chunks = self._candidate_pool(question, document_ids)
         reranked = self._rerank(question, chunks)
         logger.info("After rerank: %d chunks", len(reranked))
         return reranked

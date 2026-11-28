@@ -145,11 +145,19 @@ def evaluate(settings: Settings, ks: tuple[int, ...], retrieval_only: bool,
         relevant = {(item["doc"], page) for page in item.get("pages", [])} if answerable else set()
 
         vector = embeddings.embed([question])[0]
-        # Pre-rerank: raw vector search, no score threshold -> the retriever's ceiling.
+        # Pre-rerank: raw single-query vector search, no score threshold -> the
+        # base retriever's ceiling. Kept single-query even when rewriting is on, so
+        # "pre" is always the baseline and the pre->post gap shows what query
+        # rewriting plus reranking add on top of it.
         pre = store.search(vector, settings.top_k, None, 0.0)
         pre_ranked = _pages(pre)
-        # Post-rerank mirrors production: keep what clears the threshold, then rerank.
-        above = [c for c in pre if c.score >= settings.score_threshold]
+        # Post-rerank mirrors production. With QUERY_REWRITE=multi the candidate
+        # pool is the rewritten, RRF-fused set (threshold already applied inside);
+        # otherwise it is the single-query results that clear the threshold.
+        if settings.query_rewrite == "multi":
+            above = rag._candidate_pool(question, None)
+        else:
+            above = [c for c in pre if c.score >= settings.score_threshold]
         selected = rag._rerank(question, above) if above else []
         post_ranked = _pages(selected)
 
