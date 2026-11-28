@@ -92,3 +92,32 @@ statistically meaningful, and wire `--gate` into an actual CI workflow.
 actually ignored (needs an API call — belongs in the eval harness, not unit CI).
 
 See interview note 14 (prompt injection) and note 21 (evaluation).
+
+## Performance: response caching (idea, not built)
+
+Repeated or near-identical questions re-run the full embed → retrieve → rerank →
+generate pipeline every time. A cache would cut cost and latency on hits. Worth
+doing, but with constraints specific to this app:
+
+- **Co-locate the cache with the API, never on the VPS.** The query path is
+  deliberately kept off the VPS (that's why Postgres is remote but Qdrant is
+  co-located, note 16). A cache is checked on *every* query, so a VPS-hosted cache
+  would add the ~110 ms cross-network hop back into the hot path and gain nothing on
+  a miss. (There is also **no Redis on the VPS today** — only Postgres; the Redis in
+  the Compose stacks is vanilla `redis:7-alpine`, which has no vector-search module.)
+- **Start with an exact-match cache, not semantic.** Key on
+  `normalized_question + document_ids + corpus_version → answer`. It is trivially
+  correct (no false hits), captures most of the repeated-query benefit, and can be
+  in-process (a small LRU, no Redis) or a co-located KV. Semantic caching returns a
+  *stored* answer for a merely *similar* query — a fuzzy hit can serve an answer whose
+  citations don't match, which undercuts the grounded-answer guarantee; it needs a
+  high similarity threshold (~0.95+) and a vector store (Redis Stack / RediSearch).
+- **Invalidate on writes.** Uploads and deletes change the corpus, so cached answers
+  go stale. Mix a `corpus_version` (bumped on every ingest/delete) into the cache key,
+  or flush on write.
+- **Scope-aware key.** A whole-library answer differs from a single-document answer,
+  so `document_ids` must be part of the key.
+- **Where semantic caching actually fits:** the **self-hosted stack**
+  (`docker-compose.prod.yml`), where Redis sits next to the API — not the Render +
+  VPS split. OpenAI's automatic prompt caching is a complementary, zero-maintenance
+  cost saver in the meantime.
