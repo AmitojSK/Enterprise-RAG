@@ -35,8 +35,8 @@ Retrieval is deliberately conservative: candidates are pulled by cosine similari
 - **Grounded answers with citations** — every response is traceable to a filename and page, and the model answers *only* from retrieved text (or abstains)
 - **In-app source viewer** — the original PDF renders beside the answer; clicking a citation jumps the viewer to that page. Originals are stored in Cloudflare R2 and proxied through the API
 - **Scoped retrieval** — ask across the whole library or restrict to a single open document (a `This document / All documents` toggle)
-- **Query rewriting (optional, measurable)** — `QUERY_REWRITE=multi` rephrases the question into several diverse search queries, searches each, and fuses the results with **Reciprocal Rank Fusion** before reranking, lifting recall when the question's wording differs from the source text. Off by default; falls back to the raw query on any failure, and the eval harness measures the gain
-- **Reranking (pluggable & benchmarked)** — retrieves `TOP_K` candidates, keeps the best `RERANK_K`; LLM-as-judge by default, swappable to a **Cohere cross-encoder** via `RERANKER`. On a 146-case benchmark over the real docs the cross-encoder wins (+13pp hit@1) and runs in production
+- **Query rewriting (optional, measurable)** — `QUERY_REWRITE=multi` rephrases the question into several diverse search queries, searches each, and fuses the results with **Reciprocal Rank Fusion** before reranking, lifting recall when the question's wording differs from the source text. Off by default; falls back to the raw query on any failure, and the harness [measures the gain](docs/evaluation.md#results) (a small, honest +1–2pp on a source-aligned set)
+- **Reranking (pluggable & benchmarked)** — retrieves `TOP_K` candidates, keeps the best `RERANK_K`; LLM-as-judge by default, swappable to a **Cohere cross-encoder** via `RERANKER`. On a [146-case benchmark](docs/evaluation.md#results) over the real docs the cross-encoder wins — **+13pp hit@1** (0.70 → 0.83), recall@3 0.97, ~17% faster — and runs in production
 - **Score-threshold filtering + abstention** — weak matches never reach the model, and the service says "I couldn't find it" rather than inventing an answer
 - **Prompt-injection defense in depth** — a boundary input filter, plus a system prompt and fenced, untrusted-labelled excerpts that defend against *indirect* (document-embedded) injection; pinned by an adversarial test suite
 - **Observability built in** — Prometheus `/metrics`, request correlation IDs on every log line, structured JSON logs, and per-request token/cost tracking
@@ -215,7 +215,7 @@ tests/                     pytest suite (unit, integration, adversarial)
 - **[Self-hosting](docs/self-hosting.md)** — the whole stack on one server
 - [Architecture](docs/architecture.md)
 - [Sequence diagrams](docs/sequence-diagrams.md)
-- [Evaluation](docs/evaluation.md) · [evals/ harness & reranker benchmark](evals/)
+- [Evaluation](docs/evaluation.md) — method **and [measured results](docs/evaluation.md#results)** · [evals/ harness & reranker benchmark](evals/)
 - [Production readiness](docs/production-readiness.md)
 
 ## Before using this with real data
