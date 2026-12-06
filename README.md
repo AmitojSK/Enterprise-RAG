@@ -4,6 +4,12 @@ A production-minded Retrieval-Augmented Generation service. Upload documents, in
 
 **[Live demo →](https://enterprise-rag-static-site.onrender.com)** · [API docs](https://enterprise-rag-zkot.onrender.com/docs) · [Deployment guide](DEPLOYMENT.md)
 
+[![Watch the Enterprise RAG demo](docs/demo-thumbnail.png)](https://youtu.be/IUU4LF7NDNU)
+
+<!-- Demo: clickable thumbnail (docs/demo-thumbnail.png) → unlisted YouTube video. To reuse on another project, drop in a thumbnail image and swap the video link; raw video files stay gitignored. -->
+
+*▶️ A 100-second walkthrough: upload a document, ask a question, and watch the grounded, cited answer stream in beside the source PDF.*
+
 > The API runs on a free tier that sleeps after 15 minutes idle. The first request
 > may take 50–90 seconds while it wakes; the page itself loads instantly, so it can
 > look like it has hung. Warm it first with
@@ -29,14 +35,6 @@ flowchart LR
 ```
 
 Retrieval is deliberately conservative: candidates are pulled by cosine similarity, filtered by a score threshold, reranked (a fast LLM judge by default, or a Cohere cross-encoder via `RERANKER=cohere`), and only then passed to the answering model as **evidence rather than instructions**. If nothing clears the threshold, the service says so instead of inventing an answer.
-
-## Demo
-
-[![Watch the Enterprise RAG demo](docs/demo-thumbnail.png)](https://youtu.be/IUU4LF7NDNU)
-
-<!-- Demo: clickable thumbnail (docs/demo-thumbnail.png) → unlisted YouTube video. To reuse on another project, drop in a thumbnail image and swap the video link; raw video files stay gitignored. -->
-
-*▶️ A 100-second walkthrough: upload a document, ask a question, and watch the grounded, cited answer stream in beside the source PDF.*
 
 ## Features
 
