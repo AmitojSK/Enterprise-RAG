@@ -30,6 +30,14 @@ flowchart LR
 
 Retrieval is deliberately conservative: candidates are pulled by cosine similarity, filtered by a score threshold, reranked (a fast LLM judge by default, or a Cohere cross-encoder via `RERANKER=cohere`), and only then passed to the answering model as **evidence rather than instructions**. If nothing clears the threshold, the service says so instead of inventing an answer.
 
+## Demo
+
+[![Watch the Enterprise RAG demo](docs/demo-thumbnail.png)](https://youtu.be/IUU4LF7NDNU)
+
+<!-- Demo: clickable thumbnail (docs/demo-thumbnail.png) → unlisted YouTube video. To reuse on another project, drop in a thumbnail image and swap the video link; raw video files stay gitignored. -->
+
+*▶️ A 100-second walkthrough: upload a document, ask a question, and watch the grounded, cited answer stream in beside the source PDF.*
+
 ## Features
 
 - **Grounded answers with citations** — every response is traceable to a filename and page, and the model answers *only* from retrieved text (or abstains)

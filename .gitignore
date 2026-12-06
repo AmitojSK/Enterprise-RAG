@@ -15,3 +15,9 @@ Interview.md
 HANDOFF.md
 # Timestamped evaluation runs; the harness and golden set are tracked, results are not.
 evals/reports/
+# Demo/raw video files are hosted as GitHub Release assets (or externally) and linked
+# from the README, not committed — keeps the repo small. The thumbnail image (docs/)
+# IS tracked. Remove this line only if you deliberately want to commit a small clip.
+*.mp4
+*.mov
+*.webm
