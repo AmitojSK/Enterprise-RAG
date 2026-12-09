@@ -2,7 +2,7 @@
 
 A production-minded Retrieval-Augmented Generation service. Upload documents, index them as vector embeddings, and ask grounded questions that answer **only** from the retrieved text — with inspectable citations, token-by-token streaming, and a deployed multi-cloud footprint.
 
-**[Live demo →](https://enterprise-rag-static-site.onrender.com)** · [API docs](https://enterprise-rag-zkot.onrender.com/docs) · [Deployment guide](DEPLOYMENT.md)
+**[▶ Watch the 100-second demo →](https://youtu.be/IUU4LF7NDNU)** · [Live demo](https://enterprise-rag-static-site.onrender.com) · [API docs](https://enterprise-rag-zkot.onrender.com/docs) · [Deployment guide](DEPLOYMENT.md)
 
 [![Watch the Enterprise RAG demo](docs/demo-thumbnail.png)](https://youtu.be/IUU4LF7NDNU)
 
