@@ -17,6 +17,10 @@ dependencies = [
   "celery[redis]>=5.4,<6.0",
   "boto3>=1.35,<2.0",
   "prometheus-client>=0.20,<1.0",
+  # Pushes the in-process Prometheus metrics to a hosted Prometheus (Grafana
+  # Cloud) via remote_write, so the sleeping free-tier app is observable without
+  # an external scraper keeping it awake. See services/metrics_push.py.
+  "prometheus-remote-writer>=1.1,<2.0",
   # Direct HTTP client for the Cohere rerank call (reranker="cohere"). Also
   # pulled in transitively by openai, but depended on explicitly since the code
   # imports it.

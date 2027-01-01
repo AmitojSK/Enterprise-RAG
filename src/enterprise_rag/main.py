@@ -1,5 +1,7 @@
 """FastAPI application factory and operational endpoints."""
 
+import asyncio
+import contextlib
 import logging
 import time
 
@@ -19,6 +21,7 @@ from enterprise_rag.observability import (
     new_request_id,
     request_id_var,
 )
+from enterprise_rag.services import metrics_push
 
 settings = get_settings()
 # One root handler carrying the correlation ID (via RequestIdLogFilter) and one of
@@ -155,6 +158,31 @@ def create_local_schema() -> None:
     """Initialize V2 document metadata before accepting API requests."""
 
     initialize_database()
+
+
+_metrics_push_task: asyncio.Task[None] | None = None
+
+
+@app.on_event("startup")
+async def start_metrics_push() -> None:
+    """Begin pushing metrics to a hosted Prometheus, if configured.
+
+    No-op unless the METRICS_REMOTE_WRITE_* settings are present, so local and
+    unconfigured deployments are unaffected. See services/metrics_push.py.
+    """
+
+    global _metrics_push_task
+    _metrics_push_task = metrics_push.start(settings)
+
+
+@app.on_event("shutdown")
+async def stop_metrics_push() -> None:
+    """Cancel the metrics push loop cleanly on shutdown."""
+
+    if _metrics_push_task is not None:
+        _metrics_push_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await _metrics_push_task
 
 
 @app.get("/healthz", tags=["Operations"])

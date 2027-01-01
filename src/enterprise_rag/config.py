@@ -76,6 +76,18 @@ class Settings(BaseSettings):
     # frontend is served from a different origin than the API, so its URL must
     # be listed here or the browser will block every request.
     allowed_origins: str = "http://localhost:4200,http://127.0.0.1:4200"
+    # --- Metrics push to Grafana Cloud (Prometheus remote_write) ---
+    # The deployed app sleeps on the free tier, so pull-based scraping is
+    # impractical (an external scraper would keep it awake or get gaps). Instead
+    # the app pushes its own /metrics to a hosted Prometheus on a timer, but only
+    # while it is awake and serving traffic. All three must be set to enable it;
+    # when any is blank the pusher never starts and the app is unchanged. The URL
+    # and username are not secret; the API token is -- keep it in .env / the
+    # Render dashboard, never committed. See services/metrics_push.py.
+    metrics_remote_write_url: str = ""
+    metrics_remote_write_username: str = ""
+    metrics_remote_write_api_key: str = ""
+    metrics_push_interval_seconds: int = 30
 
 
 @lru_cache
